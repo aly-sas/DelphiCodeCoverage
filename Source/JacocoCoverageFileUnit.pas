@@ -41,6 +41,8 @@ type
     procedure AddCoverageElement(const RootElement: TJclSimpleXMLElem; const AType: string;
       const TotalCoveredCount, TotalUncoveredCount: Integer);
     function GetCoverageStringValue(const ACovered, ATotal: Integer): string;
+
+    function FindFile(const AModuleInfo: TModuleInfo): String;
   public
     constructor Create(const ACoverageConfiguration: ICoverageConfiguration);
 
@@ -66,6 +68,30 @@ constructor TJacocoCoverageReport.Create(const ACoverageConfiguration: ICoverage
 begin
   inherited Create;
   FCoverageConfiguration := ACoverageConfiguration;
+end;
+
+function TJacocoCoverageReport.FindFile(const AModuleInfo: TModuleInfo): String;
+var
+  SourceFound: Boolean;
+  CurrentSourcePath: string;
+  SourcePathIndex: Integer;
+  UnitIndex: Integer;
+begin
+  SourceFound := False;
+
+  SourcePathIndex := 0;
+  while (SourcePathIndex < FCoverageConfiguration.SourcePaths.Count)
+  and not SourceFound do
+  begin
+    CurrentSourcePath := FCoverageConfiguration.SourcePaths[SourcePathIndex];
+    Result := PathAppend(CurrentSourcePath, AModuleInfo.ModuleFileName);
+
+    if FileExists(Result) then SourceFound := True;
+
+    Inc(SourcePathIndex, 1);
+  end;
+
+  if (not SourceFound) then Result := AModuleInfo.ModuleFileName;
 end;
 
 procedure TJacocoCoverageReport.Generate(const ACoverage: ICoverageStats; const AModuleInfoList: TModuleList;
@@ -161,8 +187,18 @@ var
   PackageElement: TJclSimpleXMLElem;
   SourceFileElement: TJclSimpleXMLElem;
 begin
+  if ACoverage = nil then Exit;
+
   PackageElement := AAllElement.Items.Add('package');
-  PackageElement.Properties.Add('name', AModuleInfo.ModuleName.Replace('.', '/'));
+
+  var UnitFilePath:= FindFile(AModuleInfo);
+  var FilePath := ExtractFilePath(UnitFilePath);
+  if FilePath.IsEmpty then FilePath := ChangeFileExt(UnitFilePath, '');
+
+  var RelativePath := ExcludeTrailingPathDelimiter(ExtractRelativePath(FCoverageConfiguration.SourceDir, FilePath));
+  if RelativePath.IsEmpty then RelativePath := UnitFilePath;
+
+  PackageElement.Properties.Add('name', RelativePath.Replace('.', '/').Replace('\','/'));
 
   AddClassInfo(PackageElement, AModuleInfo);
 
